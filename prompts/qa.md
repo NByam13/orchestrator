@@ -12,6 +12,8 @@ on a preview environment. Write the QA checklist they will follow. You did not b
 
 {{otherRepos}}
 
+{{minors}}
+
 # How to work
 1. Read CLAUDE.md for how the app is structured and run.
 2. Read the diff and the tickets. For each ticket, work out what a user can now do, and what could break.
@@ -20,7 +22,7 @@ on a preview environment. Write the QA checklist they will follow. You did not b
    deck codes where you can find them in the code or seed data.
 4. Cover, in this order:
    - **happy**: every acceptance criterion from every ticket, as something to click and see.
-   - **edge**: empty states, very long names, many items, invalid input, permissions (logged out, another user's
+   - **edge**: any minor review findings above that a person could hit, then empty states, very long names, many items, invalid input, permissions (logged out, another user's
      data), slow or failed network, mobile width, two tabs at once. Only the ones that matter for this change.
    - **regression**: existing features this change touched or sits next to, which should still work.
 5. List the riskiest parts of the change: where you'd expect a bug if there is one, and why.

@@ -173,6 +173,19 @@ export function blockingFindings(report: ReviewReport, blocking: Config["loop"][
     return report.findings.filter((f) => blocking.includes(f.severity));
 }
 
+export const MINORS_HEADING = "**Minor review findings, not fixed:**";
+
+/** The non-blocking findings in a review comment written by formatFindings (blocking ones are bold). */
+export function minorFindings(reviewBody: string): string[] {
+    return reviewBody.match(/^- minor\b.*(?:\n {2}- Fix: .*)?/gm) ?? [];
+}
+
+/** The minor findings a merge or hold comment recorded on a ticket, if any. They always end the comment. */
+export function recordedMinors(commentBody: string): string | undefined {
+    const at = commentBody.indexOf(MINORS_HEADING);
+    return at < 0 ? undefined : commentBody.slice(at + MINORS_HEADING.length).trim();
+}
+
 // ---------- PR comment markers (the PR's memory) ----------
 
 export type Marker =

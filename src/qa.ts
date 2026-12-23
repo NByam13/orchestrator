@@ -6,7 +6,7 @@ import { BOT_PREFIX, type Linear, type ProjectSummary } from "./linear.ts";
 import { log } from "./log.ts";
 import { notify } from "./notify.ts";
 import { render } from "./prompts.ts";
-import { parseQaReport, qaSection, routeTicket, targetBranch, type Ticket } from "./rules.ts";
+import { parseQaReport, qaSection, recordedMinors, routeTicket, targetBranch, type Ticket } from "./rules.ts";
 
 interface RepoGroup {
     project: ProjectConfig;
@@ -81,6 +81,10 @@ export class Qa {
                           .flatMap((o) => o.tickets.map((t) => `- ${o.project.name}: ${t.identifier} ${t.title}`))
                           .join("\n")}`
                     : "",
+                minors: minorsBlock(g.tickets)
+                    ? `# Minor review findings left unfixed\nThe agent reviewer flagged these on the merged PRs and nobody fixed them. Each may hide a small bug: ` +
+                      `turn the ones a person could hit into edge checks, and fold the rest into risks.\n\n${minorsBlock(g.tickets)}`
+                    : "",
             });
 
             const snapshot = `qa-${slug(summary.name)}`;
@@ -140,6 +144,9 @@ export class Qa {
             if (prLinks.length) await this.linear.comment({ id: issue.id }, `Feature branch PRs, ready for you to merge after QA:\n${prLinks.join("\n")}`);
         }
 
+        const minors = minorsBlock(tickets);
+        if (minors) await this.linear.comment({ id: issue.id }, `**Minor review findings left unfixed on the source tickets.** Keep an eye out for these while testing:\n\n${minors}`);
+
         await notify(`QA ready: ${summary.name}`, `${issue.identifier} has your checklist.`, issue.url);
         log.info("qa", `${summary.name}: created ${issue.identifier}`);
         return true;
@@ -149,6 +156,16 @@ export class Qa {
 function ticketBlock(t: Ticket): string {
     const decisions = t.comments.filter((c) => !c.body.startsWith(BOT_PREFIX)).map((c) => `> ${c.body.replace(/\n/g, "\n> ")}`);
     return `## ${t.identifier}: ${t.title}\n${t.description.slice(0, 3000) || "(no description)"}${decisions.length ? `\n\nComments:\n${decisions.join("\n\n")}` : ""}`;
+}
+
+/** The minor findings recorded on each ticket's merge or hold comment, grouped by ticket. Empty when there are none. */
+function minorsBlock(tickets: Ticket[]): string {
+    return tickets
+        .flatMap((t) => {
+            const found = t.comments.flatMap((c) => recordedMinors(c.body) ?? []);
+            return found.length ? [`### ${t.identifier}: ${t.title}\n${found.join("\n")}`] : [];
+        })
+        .join("\n\n");
 }
 
 function slug(s: string): string {

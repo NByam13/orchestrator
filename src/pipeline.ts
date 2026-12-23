@@ -13,6 +13,8 @@ import {
     blockingFindings,
     fixRoundsSinceResume,
     markerComment,
+    MINORS_HEADING,
+    minorFindings,
     parseBuildReport,
     parseReviewReport,
     type Finding,
@@ -71,7 +73,8 @@ export class Pipeline {
 
     async escalate(ticket: Ticket, why: string, detail: string, pr?: { repo: string; number: number; url: string; sha: string }): Promise<void> {
         log.warn(ticket.identifier, `needs input: ${why}`);
-        const resumeTo = pr ? this.s.inReview : this.s.ready;
+        // ticket.state is the state the job was picked up in, so a failed build from an approved design resumes as one.
+        const resumeTo = pr ? this.s.inReview : ticket.state === this.s.designApproved ? this.s.designApproved : this.s.ready;
         if (pr) await this.github.comment(pr.repo, pr.number, markerComment({ kind: "escalate", sha: pr.sha }, `⏸ **Needs input:** ${why}\n\nDetails are on the Linear ticket.`));
         await this.linear.comment(
             ticket,
@@ -257,9 +260,10 @@ export class Pipeline {
     }
 
     async merge(project: ProjectConfig, ticket: Ticket, pr: AgentPr): Promise<void> {
+        const minors = await this.minorsNote(project, pr);
         await this.github.merge(project.github, pr.number, pr.headSha, project.mergeMethod, `${ticket.identifier}: ${ticket.title} (#${pr.number})`);
         await this.linear.setState(ticket, this.s.done);
-        await this.linear.comment(ticket, `✅ Merged ${pr.url}`);
+        await this.linear.comment(ticket, `✅ Merged ${pr.url}${minors}`);
         await this.git.removeWorktree(project, ticket.identifier, pr.branch);
         await this.github.deleteBranch(project.github, pr.branch);
         log.info(ticket.identifier, `merged PR #${pr.number}`);
@@ -267,10 +271,18 @@ export class Pipeline {
 
     async hold(project: ProjectConfig, ticket: Ticket, pr: AgentPr, why: string): Promise<void> {
         await this.github.comment(project.github, pr.number, markerComment({ kind: "hold", sha: pr.headSha }, `✋ **Reviewed and green, holding for a human merge:** ${why}`));
-        await this.linear.comment(ticket, `✋ **Ready for you to merge.** Review passed and CI is green, but ${why}.\n\n${pr.url}`);
+        await this.linear.comment(ticket, `✋ **Ready for you to merge.** Review passed and CI is green, but ${why}.\n\n${pr.url}${await this.minorsNote(project, pr)}`);
         await this.linear.assign(ticket, this.humanId);
         await notify(`${ticket.identifier} ready to merge`, why, pr.url);
         log.info(ticket.identifier, `held for human merge: ${why}`);
+    }
+
+    /** The approved review's minor findings, formatted to end a Linear comment. Empty when there are none. */
+    private async minorsNote(project: ProjectConfig, pr: AgentPr): Promise<string> {
+        const comments = await this.github.markerComments(project.github, pr.number);
+        const review = comments.findLast((c) => c.marker.kind === "review" && c.marker.sha === pr.headSha);
+        const minors = review ? minorFindings(review.body) : [];
+        return minors.length ? `\n\n${MINORS_HEADING}\n${minors.join("\n")}` : "";
     }
 
     async resume(project: ProjectConfig, ticket: Ticket, pr: AgentPr): Promise<void> {

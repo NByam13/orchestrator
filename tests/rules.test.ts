@@ -6,6 +6,9 @@ import {
     decidePrAction,
     globToRegExp,
     markerComment,
+    MINORS_HEADING,
+    minorFindings,
+    recordedMinors,
     parseBuildReport,
     parseMarker,
     usageLimitUntil,
@@ -203,5 +206,28 @@ describe("usageLimitUntil", () => {
     });
     it("falls back to 15 minutes", () => {
         expect(usageLimitUntil("Session limit reached", now)).toEqual(new Date(2026, 10, 4, 14, 15));
+    });
+});
+
+describe("minor findings", () => {
+    const review = [
+        "## 🤖 Agent review: ✅ Approved",
+        "",
+        "Looks good.",
+        "",
+        "- **major** `a.ts:1`: blocking one",
+        "- minor `b.ts:2`: rename this",
+        "  - Fix: call it x",
+        "- minor: loose cleanup",
+    ].join("\n");
+
+    it("keeps only the non-blocking findings, with their fix lines", () => {
+        expect(minorFindings(review)).toEqual(["- minor `b.ts:2`: rename this\n  - Fix: call it x", "- minor: loose cleanup"]);
+    });
+    it("finds none in a clean review", () => expect(minorFindings("_No findings._")).toEqual([]));
+    it("reads back what a merge comment recorded", () => {
+        const comment = `✅ Merged https://x/pr/1\n\n${MINORS_HEADING}\n- minor: loose cleanup`;
+        expect(recordedMinors(comment)).toBe("- minor: loose cleanup");
+        expect(recordedMinors("✅ Merged https://x/pr/1")).toBeUndefined();
     });
 });
