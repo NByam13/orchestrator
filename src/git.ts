@@ -45,7 +45,7 @@ export class Git {
             throw new Error(`${project.name}: can't cut "${target}" because base branch "${project.baseBranch}" doesn't exist on origin either.`);
         }
         await fetchOrigin(repo, project.baseBranch);
-        await must("git", ["push", "--quiet", "origin", `refs/remotes/origin/${project.baseBranch}:refs/heads/${target}`], { cwd: repo });
+        await must("git", ["push", "--quiet", "--no-verify", "origin", `refs/remotes/origin/${project.baseBranch}:refs/heads/${target}`], { cwd: repo });
     }
 
     /** Returns the worktree for a ticket, creating it (and running project setup) if needed. New branches start from `base`. */
